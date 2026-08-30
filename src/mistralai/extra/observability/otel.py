@@ -32,6 +32,14 @@ from .streaming import accumulate_chunks_to_response_dict, parse_sse_chunks
 
 logger = logging.getLogger(__name__)
 
+# In opentelemetry-semantic-conventions from 0.61b0. The floor here is 0.60b1, so
+# older installs fall back to the literal key.
+GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS = getattr(
+    gen_ai_attributes,
+    "GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS",
+    "gen_ai.usage.cache_read.input_tokens",
+)
+
 
 OTEL_SERVICE_NAME: str = "mistralai_sdk"
 MISTRAL_SDK_OTEL_TRACER_NAME: str = OTEL_SERVICE_NAME + "_tracer"
@@ -265,18 +273,37 @@ def _enrich_response_genai_attrs(
     # Usage
     usage = response_data.get("usage", {})
     if usage:
-        attributes.update(
-            {
-                gen_ai_attributes.GEN_AI_USAGE_INPUT_TOKENS: usage.get(
-                    "prompt_tokens", 0
-                ),
-                gen_ai_attributes.GEN_AI_USAGE_OUTPUT_TOKENS: usage.get(
-                    "completion_tokens", 0
-                ),
-            }
+        attributes[gen_ai_attributes.GEN_AI_USAGE_INPUT_TOKENS] = usage.get(
+            "prompt_tokens", 0
         )
+        attributes[gen_ai_attributes.GEN_AI_USAGE_OUTPUT_TOKENS] = usage.get(
+            "completion_tokens", 0
+        )
+        cached_input_tokens = _cached_input_tokens(usage)
+        if cached_input_tokens is not None:
+            attributes[GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS] = cached_input_tokens
 
     set_available_attributes(span, attributes)
+
+
+def _cached_input_tokens(usage: dict[str, Any]) -> int | None:
+    """Cached prompt tokens from a usage payload, or None when it reports none.
+
+    Chat completions put them in prompt_tokens_details.cached_tokens
+    (https://docs.mistral.ai/studio-api/conversations/advanced/prompt-caching).
+    The speech usage model spells the block prompt_token_details and also
+    carries a top-level num_cached_tokens. prompt_tokens already includes the
+    cached tokens, so this is reported beside it rather than subtracted.
+    """
+    details = usage.get("prompt_tokens_details") or usage.get("prompt_token_details")
+    if isinstance(details, dict):
+        cached = details.get("cached_tokens")
+        if isinstance(cached, int) and not isinstance(cached, bool):
+            return cached
+    cached = usage.get("num_cached_tokens")
+    if isinstance(cached, int) and not isinstance(cached, bool):
+        return cached
+    return None
 
 
 def _enrich_create_agent(span: Span, response_data: dict[str, Any]) -> None:

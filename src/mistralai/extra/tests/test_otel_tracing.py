@@ -414,7 +414,12 @@ class TestOtelTracing(unittest.TestCase):
                     finish_reason="stop",
                 ),
             ],
-            usage=UsageInfo(prompt_tokens=20, completion_tokens=25, total_tokens=45),
+            usage=UsageInfo(
+                prompt_tokens=1013,
+                completion_tokens=25,
+                total_tokens=1038,
+                prompt_tokens_details={"cached_tokens": 1008},
+            ),
         )
 
         self._run_hook_lifecycle(
@@ -441,8 +446,9 @@ class TestOtelTracing(unittest.TestCase):
                 "gen_ai.response.id": "cmpl-a1b2c3d4e5f6",
                 "gen_ai.response.model": "mistral-large-latest",
                 "gen_ai.response.finish_reasons": ("stop",),
-                "gen_ai.usage.input_tokens": 20,
+                "gen_ai.usage.input_tokens": 1013,
                 "gen_ai.usage.output_tokens": 25,
+                "gen_ai.usage.cache_read.input_tokens": 1008,
             },
         )
 
@@ -1533,7 +1539,10 @@ class TestOtelTracing(unittest.TestCase):
                         ),
                     ],
                     usage=UsageInfo(
-                        prompt_tokens=20, completion_tokens=8, total_tokens=28
+                        prompt_tokens=84,
+                        completion_tokens=8,
+                        total_tokens=92,
+                        prompt_tokens_details={"cached_tokens": 64},
                     ),
                 ),
             ),
@@ -1559,8 +1568,9 @@ class TestOtelTracing(unittest.TestCase):
                 "gen_ai.request.max_tokens": 512,
                 "gen_ai.response.id": "cmpl-stream-001",
                 "gen_ai.response.model": "mistral-large-latest",
-                "gen_ai.usage.input_tokens": 20,
+                "gen_ai.usage.input_tokens": 84,
                 "gen_ai.usage.output_tokens": 8,
+                "gen_ai.usage.cache_read.input_tokens": 64,
                 "gen_ai.response.finish_reasons": ("stop",),
             },
         )
